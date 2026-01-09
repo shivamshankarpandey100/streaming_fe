@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+/* Theme CSS Variables */
+:root {
+  /* Dark theme (default) */
+  --bg-primary: #141414;
+  --bg-secondary: #1f1f1f;
+  --bg-card: #2f2f2f;
+  --bg-hover: #3f3f3f;
+  --text-primary: #ffffff;
+  --text-secondary: #b3b3b3;
+  --text-muted: #757575;
+  --accent: #e50914;
+  --accent-hover: #f40612;
+  --border: #333333;
+  --overlay: rgba(0, 0, 0, 0.7);
+  --gradient-bottom: linear-gradient(to top, rgba(20, 20, 20, 0.9) 0%, transparent 100%);
+  --gradient-top: linear-gradient(to bottom, rgba(20, 20, 20, 0.7) 0%, transparent 100%);
+  --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.4);
+}
+
+[data-theme="light"] {
+  --bg-primary: #ffffff;
+  --bg-secondary: #f5f5f5;
+  --bg-card: #e5e5e5;
+  --bg-hover: #d5d5d5;
+  --text-primary: #141414;
+  --text-secondary: #555555;
+  --text-muted: #888888;
+  --accent: #e50914;
+  --accent-hover: #f40612;
+  --border: #dddddd;
+  --overlay: rgba(255, 255, 255, 0.7);
+  --gradient-bottom: linear-gradient(to top, rgba(255, 255, 255, 0.9) 0%, transparent 100%);
+  --gradient-top: linear-gradient(to bottom, rgba(255, 255, 255, 0.7) 0%, transparent 100%);
+  --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.15);
+}
+
+/* Base styles */
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  margin: 0;
+  padding: 0;
+  transition: background-color 0.3s ease, color 0.3s ease;
+  min-height: 100vh;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-secondary);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--text-muted);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-secondary);
+}
+
+/* Selection styling */
+::selection {
+  background: var(--accent);
+  color: white;
+}
+
+/* Focus styles for accessibility */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Link styling */
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Button reset */
+button {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}

@@ -1,7 +1,7 @@
 // API Configuration - All requests go through API Gateway (port 3000)
 // The gateway handles CORS and routes to appropriate services
 
-const GATEWAY_BASE = 'http://localhost:3000'; 
+const GATEWAY_BASE = 'http://localhost:3000';
 
 export const API_CONFIG = {
   // Catalog Service - Content metadata, categories, carousels (via gateway)
@@ -34,10 +34,35 @@ export const setToken = (token) => {
 // Helper to handle API responses
 export const handleResponse = async (response) => {
   if (!response.ok) {
+    // Return empty array for 404s on list endpoints (no data yet)
+    if (response.status === 404) {
+      const url = response.url || '';
+      // These endpoints return 404 when empty, not an error
+      if (
+        url.includes('/carousel') ||
+        url.includes('/content') ||
+        url.includes('/categories') ||
+        url.includes('/videos') ||
+        url.includes('/drafts')
+      ) {
+        return [];
+      }
+    }
     const error = await response.text().catch(() => 'Unknown error');
     throw new Error(error || `HTTP ${response.status}`);
   }
-  return response.json();
+
+  // Handle empty responses
+  const text = await response.text();
+  if (!text) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
 };
 
 // Helper for GET requests with auth
@@ -74,6 +99,66 @@ export const apiPost = async (url, data) => {
     headers,
     body: JSON.stringify(data),
   });
+  return handleResponse(response);
+};
+
+// Helper for PUT requests with auth
+export const apiPut = async (url, data) => {
+  const token = getToken();
+  const headers = {
+    'Content-Type': 'application/json',
+  };
+
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const response = await fetch(url, {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify(data),
+  });
+  return handleResponse(response);
+};
+
+// Helper for PATCH requests with auth
+export const apiPatch = async (url, data) => {
+  const token = getToken();
+  const headers = {
+    'Content-Type': 'application/json',
+  };
+
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const response = await fetch(url, {
+    method: 'PATCH',
+    headers,
+    body: data ? JSON.stringify(data) : undefined,
+  });
+  return handleResponse(response);
+};
+
+// Helper for DELETE requests with auth
+export const apiDelete = async (url) => {
+  const token = getToken();
+  const headers = {
+    'Content-Type': 'application/json',
+  };
+
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const response = await fetch(url, {
+    method: 'DELETE',
+    headers,
+  });
+
+  if (response.status === 204) {
+    return null; // No content on successful delete
+  }
   return handleResponse(response);
 };
 

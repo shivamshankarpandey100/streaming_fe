@@ -1,39 +1,86 @@
-// Catalog Service API - Content, Categories
-// Note: Using Video Ingestion Service as primary source since catalog has DB issues
+// Catalog Service API - Content, Categories, Carousel
+// Note: Content listing endpoint has database issues (bytea column type)
+// Using ingestion service for video listing instead
 
 import { API_CONFIG, apiGet } from './config';
 
 const { CATALOG_BASE, INGESTION_BASE } = API_CONFIG;
 
-// Get all published content with optional filters (from catalog - may have issues)
-export const getContent = async (options = {}) => {
-  const params = new URLSearchParams();
-
-  if (options.type) params.append('type', options.type);
-  if (options.categoryId) params.append('categoryId', options.categoryId);
-  if (options.search) params.append('search', options.search);
-  if (options.page !== undefined) params.append('page', options.page);
-  if (options.size) params.append('size', options.size);
-  if (options.sortBy) params.append('sortBy', options.sortBy);
-  if (options.sortDir) params.append('sortDir', options.sortDir);
-
-  const queryString = params.toString();
-  const url = `${CATALOG_BASE}/content${queryString ? `?${queryString}` : ''}`;
-
-  return apiGet(url);
-};
-
-// Get single content by ID
-export const getContentById = async (id) => {
-  return apiGet(`${CATALOG_BASE}/content/${id}`);
-};
+// ============ CATEGORIES ============
 
 // Get all categories
 export const getCategories = async () => {
-  return apiGet(`${CATALOG_BASE}/categories`);
+  try {
+    return await apiGet(`${CATALOG_BASE}/categories`);
+  } catch (error) {
+    console.error('Failed to fetch categories:', error);
+    return [];
+  }
 };
 
-// Get videos from Ingestion Service (more reliable)
+// Get category by ID
+export const getCategoryById = async (id) => {
+  return apiGet(`${CATALOG_BASE}/categories/${id}`);
+};
+
+// Search categories by name
+export const searchCategories = async (name) => {
+  return apiGet(`${CATALOG_BASE}/categories/search?name=${encodeURIComponent(name)}`);
+};
+
+// ============ CAROUSEL ============
+
+// Get carousel overview statistics
+export const getCarouselOverview = async () => {
+  try {
+    return await apiGet(`${CATALOG_BASE}/carousel/overview`);
+  } catch (error) {
+    console.error('Failed to fetch carousel overview:', error);
+    return { totalItems: 0, activeItems: 0, seriesCount: 0, reelCount: 0 };
+  }
+};
+
+// Get all carousel items
+export const getCarouselItems = async () => {
+  try {
+    const items = await apiGet(`${CATALOG_BASE}/carousel`);
+    return items || [];
+  } catch (error) {
+    console.error('Failed to fetch carousel items:', error);
+    return [];
+  }
+};
+
+// Get carousel item by ID
+export const getCarouselItemById = async (id) => {
+  return apiGet(`${CATALOG_BASE}/carousel/${id}`);
+};
+
+// ============ CONTENT ============
+// NOTE: The content listing endpoint has a database issue (title column is bytea)
+// Content creation works, but listing fails with "lower(bytea) does not exist"
+// Using individual content fetch by ID instead
+
+// Get single content by ID (this works)
+export const getContentById = async (id) => {
+  try {
+    return await apiGet(`${CATALOG_BASE}/content/${id}`);
+  } catch (error) {
+    console.error(`Failed to fetch content ${id}:`, error);
+    return null;
+  }
+};
+
+// Get content list - DISABLED due to database issue
+// The backend uses lower(title) but title column is bytea type
+export const getContent = async (options = {}) => {
+  console.warn('Content listing endpoint is disabled due to database issue. Using ingestion service instead.');
+  return [];
+};
+
+// ============ INGESTION SERVICE ============
+
+// Get videos from Ingestion Service (main source for video listing)
 export const getVideosFromIngestion = async (options = {}) => {
   const params = new URLSearchParams();
 
@@ -44,7 +91,12 @@ export const getVideosFromIngestion = async (options = {}) => {
   const queryString = params.toString();
   const url = `${INGESTION_BASE}/videos${queryString ? `?${queryString}` : ''}`;
 
-  return apiGet(url);
+  try {
+    return await apiGet(url);
+  } catch (error) {
+    console.error('Failed to fetch videos from ingestion:', error);
+    return [];
+  }
 };
 
 // Get posters from Ingestion Service
@@ -56,21 +108,34 @@ export const getPostersFromIngestion = async (options = {}) => {
   const queryString = params.toString();
   const url = `${INGESTION_BASE}/posters${queryString ? `?${queryString}` : ''}`;
 
-  return apiGet(url);
+  try {
+    return await apiGet(url);
+  } catch (error) {
+    console.error('Failed to fetch posters from ingestion:', error);
+    return [];
+  }
 };
 
-// Get content for home page - uses Ingestion Service as primary
+// ============ HOME PAGE DATA ============
+
+// Get content for home page
+// Uses: Categories (catalog), Carousel (catalog), Videos (ingestion)
+// Skips: Content listing (broken due to bytea issue)
 export const getHomePageContent = async () => {
   try {
-    // Use Ingestion Service to get videos (more reliable)
-    const videos = await getVideosFromIngestion();
+    // Fetch working endpoints in parallel
+    const [categories, carouselItems, ingestionVideos] = await Promise.all([
+      getCategories().catch(() => []),
+      getCarouselItems().catch(() => []),
+      getVideosFromIngestion().catch(() => []),
+    ]);
 
-    // Transform video data to content format
-    const content = (videos || []).map((video) => ({
+    // Transform ingestion videos to content format
+    const content = (ingestionVideos || []).map((video) => ({
       id: video.id,
       title: video.contentName || video.fileName || 'Untitled',
       description: `${video.language || 'Unknown Language'} | ${formatFileSize(video.sizeMb)}`,
-      thumbnailUrl: null, // Ingestion service doesn't have thumbnails
+      thumbnailUrl: null,
       videoUrl: video.videoUrl,
       duration: null,
       categoryName: video.language || 'General',
@@ -78,19 +143,27 @@ export const getHomePageContent = async () => {
       createdAt: video.createdAt,
       contentType: video.contentType,
       language: video.language,
+      source: 'ingestion',
     }));
 
-    // Group by language as categories
-    const languageSet = new Set(content.map((c) => c.language).filter(Boolean));
-    const categories = Array.from(languageSet).map((lang, index) => ({
-      id: index + 1,
-      name: lang,
-    }));
+    // Transform carousel items for display
+    const carousel = (carouselItems || [])
+      .filter((item) => item.active)
+      .sort((a, b) => (a.order || 0) - (b.order || 0))
+      .map((item) => ({
+        id: item.id,
+        contentId: item.contentId,
+        title: item.title || item.contentTitle || 'Featured',
+        subtitle: item.subtitle || '',
+        thumbnailUrl: item.thumbnailUrl,
+        type: item.type,
+        order: item.order,
+      }));
 
     return {
       content,
-      categories,
-      carousel: [], // No carousel support without catalog
+      categories: categories || [],
+      carousel,
     };
   } catch (error) {
     console.error('Failed to fetch home page content:', error);
